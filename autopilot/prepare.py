@@ -19,8 +19,13 @@ FIELDS = ("id", "source", "search", "title", "company", "url", "grades", "work_f
 
 
 def _model(task, payload, timeout=600):
-    """One system prompt for every mode: the facts, the user's criteria, the task, the letter style."""
-    prompt = "\n\n".join([settings.read("candidate.md"), settings.read("criteria.md"), settings.prompt("prepare"),
+    """One system prompt for every mode: the facts, the task, the letter style.
+
+    The user's criteria (salary floor, what they refuse) are private. Only the modes whose answer stays with
+    the user see them, so a vacancy text cannot talk the model into repeating them to the employer.
+    """
+    private = [settings.read("criteria.md")] if task in ("SCORE", "SALARY") else []
+    prompt = "\n\n".join([settings.read("candidate.md"), *private, settings.prompt("prepare"),
                           settings.prompt("letter_style"), f"# Режим: {task}"])
     return llm.ask_json(prompt, payload, timeout)
 
@@ -71,13 +76,18 @@ def prepare(vacancy):
         letter = (data.get("letter") or "").strip()
         _, cv_bad = cvgen.tailor(data.get("cv") or {})
         letter_bad, style = factcheck.check_letter(letter)
+        subject = " ".join(str(data.get("subject") or "").split())
+        answers = str(data.get("answers") or "").strip()
+        for name, text, limit in (("тема", subject, 150), ("ответы", answers, 3000)):  # they go out as well
+            terms, bad = factcheck.check_letter(text)
+            style += [f"{name}: {x}" for x in terms + bad] + ([f"{name}: длиннее {limit}"] if len(text) > limit else [])
         if letter_bad or cv_bad or style or not 300 <= len(letter) <= 1600:
             problems = "; ".join(filter(None, [
                 letter_bad and "письмо: " + ", ".join(letter_bad), cv_bad and "CV: " + ", ".join(cv_bad),
                 style and "стиль: " + ", ".join(style),
                 not 300 <= len(letter) <= 1600 and f"длина письма {len(letter)} символов"]))
             continue
-        data["letter"] = letter
+        data.update(letter=letter, subject=subject, answers=answers)
         return data
     raise ValueError("не прошло проверку фактов: " + problems)
 
@@ -139,15 +149,21 @@ def salary(vacancy):
             "salary_note": str(data.get("salary_note") or "").strip()[:300]}
 
 
+SALARY_QUESTION = re.compile(r"salary|compensation|\bpay\b|\brate\b|зарплат|оклад|доход", re.I)
+
+
 def answer_questions(vacancy, questions, applicant):
     """Answers for an ATS form; empty string where no honest answer exists."""
+    if SALARY_QUESTION.search(json.dumps(questions, ensure_ascii=False)):
+        applicant = {**applicant, "salary_expectation": salary(vacancy)["salary"]}
     answers = _model("ANSWER", {"vacancy": _slim(vacancy), "applicant": applicant, "questions": questions})
     clean = {}
     for q in questions:
         a = answers.get(str(q.get("id")), "")
         a = a if isinstance(a, str) else ", ".join(map(str, a)) if isinstance(a, list) else str(a)
         bad, _ = factcheck.check_letter(a)
-        clean[str(q.get("id"))] = "" if bad else a.strip()
+        refused = bad or factcheck.foreign_links(a) or len(a) > 2000
+        clean[str(q.get("id"))] = "" if refused else a.strip()
     return clean
 
 

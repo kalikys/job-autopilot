@@ -31,3 +31,14 @@ def test_spa_fallback(tmp_path):
         assert c.get("/assets/app.js").text == "console.log(1)"
         assert "spa" in c.get("/jobs/autopilot").text
         assert c.get("/api/nope").status_code == 404
+
+
+def test_host_header(tmp_path, client):
+    app = create_app(db_path=str(tmp_path / "h.db"), static_dir=str(tmp_path), password="secret")
+    with TestClient(app) as c:
+        for host in ("x/api/health?", "localhost/api/health?", "127.0.0.1#", "a@localhost", "evil.example", ""):
+            r = c.get("/api/jobs/summary", headers={"Host": host})
+            assert r.status_code in (400, 401), host
+    for host, status in (("evil.example", 400), ("localhost.evil.example:8790", 400), ("localhost:8790", 200),
+                         ("192.168.0.5:8790", 200), ("[::1]:8790", 200), ("dashboard:8790", 200)):
+        assert client.get("/api/jobs/summary", headers={"Host": host}).status_code == status, host

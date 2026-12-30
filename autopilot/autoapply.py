@@ -259,6 +259,8 @@ def route(vacancy, prep, pdf, person, ledger=None):
     source = vacancy.get("source", "hirify")
     if settings.mode() == "review":  # nothing leaves the machine: the person sends it from the dashboard
         return "manual", "link", vacancy.get("url") or "ссылки нет"
+    if prep.get("answers"):  # free-form answers to the employer's own questions: the person reads them first
+        return "manual", "link", vacancy.get("url") or "ссылки нет"
     if source == "hirify" and vacancy.get("can_apply_directly"):
         res = apply_hirify(vacancy, prep)
         return ("sent" if res["ok"] else "failed"), "hirify", json.dumps(res, ensure_ascii=False)[:300]
@@ -397,9 +399,7 @@ def process_queue(ledger=None):
                                             f"{CV_DIR}/{vid}/{letter_name}")
             prep["letter_pdf"] = letter_pdf
             rec.update({"letter": prep["letter"], "subject": prep.get("subject"), "answers": prep.get("answers"),
-                        "cv": pdf, "letter_pdf": letter_pdf,
-                        "salary": str(prep.get("salary") or "").strip()[:200],
-                        "salary_note": str(prep.get("salary_note") or "").strip()[:300]})
+                        "cv": pdf, "letter_pdf": letter_pdf})
             status, channel, detail = route(vacancy, prep, pdf, person, ledger)
         except urllib.error.HTTPError as exc:
             body = exc.read()[:400].decode(errors="replace")

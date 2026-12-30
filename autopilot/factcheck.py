@@ -70,6 +70,17 @@ def own_domains():
     return {h.lower().removeprefix("www.") for h in re.findall(r"(?:https?://)?((?:[\w-]+\.)+[a-z]{2,})", text, re.I)}
 
 
+def foreign_links(text):
+    """Links and e-mail addresses that are not the candidate's own: vacancy text could have planted them."""
+    own, email = own_domains(), str(settings.person().get("email") or "").lower()
+    mails = re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)
+    rest = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", " ", text)
+    # with a scheme or www, or a bare domain followed by a path (a plain "Node.js" is not a link)
+    hosts = re.findall(r"(?:https?://|www\.)([^\s/]+)", rest, re.I) + re.findall(r"\b((?:[\w-]+\.)+[a-z]{2,})/\w", rest, re.I)
+    bad = {h for h in hosts if h.lower().removeprefix("www.").rstrip(".,;:)") not in own}
+    return sorted(bad | {m for m in mails if m.lower() != email})
+
+
 def check_letter(letter):
     """A letter may name a missing technology only in a sentence that states the gap."""
     facts, bad = _facts(), set()
@@ -83,11 +94,9 @@ def check_letter(letter):
     if re.search(r"\b(passionate|thrilled|excited|eager|delve|leverage|robust|seamless|spearheaded|cutting-edge)\b",
                  letter, re.I):
         style.append("штамп")
-    urls = re.findall(r"(?:https?://|www\.)([^\s/]+)", letter, re.I)
-    own = own_domains()
-    foreign = [u for u in urls if u.lower().removeprefix("www.") not in own]
+    foreign = foreign_links(letter)
     if foreign:
-        style.append("чужие ссылки: " + ", ".join(sorted(set(foreign))[:3]))
+        style.append("чужие ссылки: " + ", ".join(foreign[:3]))
     return sorted(bad), style
 
 

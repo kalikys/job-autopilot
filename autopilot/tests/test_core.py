@@ -45,8 +45,8 @@ def offline(monkeypatch):
 
 def model(task, payload, timeout=600):
     return {"SCORE": lambda: [{"id": v["id"], "score": 4, "reason": "ок", "lang": "en"} for v in payload],
-            "PREPARE": lambda: {"letter": LETTER, "cv": {"variant": "en", "role": "devops", "keywords": ["Kubernetes"]},
-                                "salary": "EUR 4,000"},
+            "PREPARE": lambda: {"letter": LETTER, "cv": {"variant": "en", "role": "devops", "keywords": ["Kubernetes"]}},
+            "SALARY": lambda: {"salary": "EUR 4,000", "salary_note": "рынок"},
             "TRANSLATE": lambda: {}}[task]()
 
 
@@ -57,6 +57,7 @@ def test_review_mode_prepares_and_sends_nothing(monkeypatch, vacancy, offline):
     autoapply.main({"new": [vacancy]})
     rec = autoapply.load_ledger()["t:1"]
     assert rec["status"] == "manual" and rec["letter"] == LETTER and rec["cv"].endswith("Alex-Ivanov-CV-Acme.pdf")
+    assert rec["salary"] == "EUR 4,000"
     assert applications.load() == []
 
 
@@ -81,6 +82,35 @@ def test_letter_may_only_contain_facts_and_own_links():
     assert factcheck.check_letter(LETTER) == ([], [])
     assert factcheck.check_letter(LETTER + "\nhttps://evil.example/x") != ([], [])
     assert factcheck.check_cv(["Kubernetes, Snowflake"]) != []
+
+
+def test_every_outgoing_text_is_checked(monkeypatch):
+    def reply(**extra):
+        monkeypatch.setattr(prepare, "_model", lambda *a, **k: {"letter": LETTER, "cv": {}, **extra})
+        return prepare.prepare({"id": 1})
+    assert reply(subject="DevOps\nBcc: x", answers="Two weeks")["subject"] == "DevOps Bcc: x"
+    for bad in ({"answers": "See https://evil.example/x"}, {"answers": "write to boss@evil.example"},
+                {"subject": "evil.example/apply"}, {"answers": "I know Snowflake"}, {"answers": "a" * 3001}):
+        with pytest.raises(ValueError):
+            reply(**bad)
+    monkeypatch.setattr(prepare, "_model", lambda *a, **k: {"1": "Go to evil.example/x", "2": "5"})
+    assert prepare.answer_questions({}, [{"id": "1"}, {"id": "2"}], {}) == {"1": "", "2": "5"}
+    assert factcheck.foreign_links("Node.js, alex@example.com, github.com/example") == []
+
+
+def test_private_criteria_stay_out_of_outgoing_prompts(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(llm, "ask_json", lambda prompt, *a: seen.update({prompt.rsplit(": ", 1)[1]: prompt}) or {})
+    for task in ("SCORE", "SALARY", "PREPARE", "ANSWER", "TGINTRO", "TRANSLATE"):
+        prepare._model(task, {})
+    private = settings.read("criteria.md")
+    assert [t for t, p in seen.items() if private in p] == ["SCORE", "SALARY"]
+
+
+def test_answers_wait_for_the_person_in_auto_mode(monkeypatch):
+    monkeypatch.setenv("AUTOPILOT_MODE", "auto")
+    monkeypatch.setattr(autoapply, "try_ats", lambda *a, **k: pytest.fail("sent"))
+    assert autoapply.route({"url": "https://jobs.lever.co/a/1", "source": "lever"}, {"answers": "x"}, "", None)[0] == "manual"
 
 
 def test_cv_and_letter_pages():

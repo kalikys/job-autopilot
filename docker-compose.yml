@@ -6,6 +6,7 @@ services:
     environment:
       TZ: ${TZ:-Europe/Belgrade}
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
+      DASHBOARD_PUBLIC_URL: ${DASHBOARD_PUBLIC_URL:-}
     volumes:
       - ./config:/app/config
       - ./data/dashboard:/app/data/dashboard

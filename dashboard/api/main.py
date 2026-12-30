@@ -1,5 +1,6 @@
 import base64
 import hmac
+import ipaddress
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -22,6 +23,27 @@ def password_ok(header: str, expected: str) -> bool:
     return hmac.compare_digest(given, expected.encode())
 
 
+def host_ok(header: str) -> bool:
+    """Only localhost, an IP address, the compose service name and the host of DASHBOARD_PUBLIC_URL.
+
+    A web page can point its own domain at 127.0.0.1 (DNS rebinding) and read this API as its own origin;
+    its Host header is then that domain, never an address from this list.
+    """
+    try:
+        url = urlsplit("//" + header)
+        host, _ = url.hostname or "", url.port
+    except ValueError:
+        return False
+    if url.netloc != header or "@" in header:
+        return False
+    if host in {"localhost", "dashboard", urlsplit(os.environ.get("DASHBOARD_PUBLIC_URL", "")).hostname}:
+        return True
+    try:
+        return bool(ipaddress.ip_address(host))
+    except ValueError:
+        return False
+
+
 def create_app(db_path: str | None = None, static_dir: str | None = None, password: str | None = None) -> FastAPI:
     app = FastAPI(title="job-autopilot", docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.state.db_path = db_path or os.environ.get("DASHBOARD_DB") or str(ROOT / "data" / "dashboard" / "jobs.db")
@@ -42,7 +64,10 @@ def create_app(db_path: str | None = None, static_dir: str | None = None, passwo
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        if request.url.path != "/api/health":
+        if not host_ok(request.headers.get("host", "")):
+            return JSONResponse({"error": "unknown host, see DASHBOARD_PUBLIC_URL"}, status_code=400)
+        # scope["path"] is what the router matches; request.url is rebuilt from the Host header
+        if request.scope["path"] != "/api/health":
             if password and not password_ok(request.headers.get("authorization", ""), password):
                 return Response("password required", 401, {"WWW-Authenticate": 'Basic realm="job-autopilot"'})
             # Another site open in the same browser must not be able to change anything here.

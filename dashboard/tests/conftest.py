@@ -19,6 +19,7 @@ def config(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("CONFIG_EXAMPLE_DIR", str(EXAMPLE))
     monkeypatch.delenv("DASHBOARD_PASSWORD", raising=False)
+    monkeypatch.setenv("DASHBOARD_PUBLIC_URL", "http://testserver")
     return tmp_path / "config"
 
 
