@@ -103,7 +103,9 @@ def test_every_outgoing_text_is_checked(monkeypatch):
     "https://github.com@evil.com/x", "a@github.com@evil.com", "пример.рф", "evil\u200b.com", "evil．com", "evil。com",
     "http://1.2.3.4/x", "github.com.evil.com/example", "node.js/x", "boss@evil.com", "//evil.com",
     "evil.com/@x", "evil.com/x@y", "evil.com?u=@a", "x@github.com", "github.com/someone", "github.com/example-evil",
-    "github.com/example/../evil", "github.com/example/%2e%2e/evil", "https://github.com/example?u=evil.com", "ithub.com"])
+    "github.com/example/../evil", "github.com/example/%2e%2e/evil", "https://github.com/example?u=evil.com", "ithub.com",
+    "github.com/example,/../evil", "github.com/example)/../evil", "github.com/example;x", "github.com/example'/../evil",
+    "github.com/example\\..\\evil", "(github.com/example/../evil)"])
 def test_foreign_links_are_found(text):
     assert factcheck.foreign_links(f"Hello, {text} bye"), text
 
@@ -122,6 +124,25 @@ def test_salary_leaves_only_in_a_fixed_shape(monkeypatch):
     good = "EUR 4,000 gross per month (EUR 48,000 per year), negotiable"
     assert ask(good, "4000") == "4000" and ask(good, good) == good
     assert ask(good, "3000") == "" and ask("EUR 4,000, but my floor is 3,000", "4000") == ""
+
+
+def test_salary_is_only_in_the_prompt_for_salary_questions(monkeypatch):
+    calls = []
+    line = "EUR 4,000 gross per month (EUR 48,000 per year), negotiable"
+
+    def model(task, payload, *a, **k):
+        if task == "SALARY":
+            return {"salary": line}
+        calls.append(json.dumps(payload, ensure_ascii=False))
+        return {q["id"]: "4000" for q in payload["questions"]}
+    monkeypatch.setattr(prepare, "_model", model)
+    labels = ["Expected remuneration", "Current CTC", "Hourly wage", "Уровень заработной платы", "Notice period", "Favourite number"]
+    prepare.answer_questions({}, [{"id": str(i), "label": x, "type": "text"} for i, x in enumerate(labels)], {})
+    assert len(calls) == 2
+    other, money = calls
+    assert "4,000" not in other and "Notice" in other and "Favourite" in other
+    assert "4,000" in money and all(x in money for x in labels[:4]) and "Notice" not in money
+    assert prepare.needs_review({"label": "Pick one", "type": "select", "options": ["Salary under 4k", "over"]}, "over")
 
 
 def test_salary_answers_wait_for_the_person():

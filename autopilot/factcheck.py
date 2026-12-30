@@ -98,9 +98,12 @@ def foreign_links(text):
     email = str(settings.person().get("email") or "").lower()
     named = set(re.findall(HOST, _facts().lower()))
     bad = set()
-    for token in re.findall(r"[^\s<>()\[\]\"'«»,;]+", text):
-        token = token.strip(".!?:*`").lower()
-        if token == email:
+    tokens = []
+    for word in re.split(r'[\s<>"]+', text):  # a link is taken whole, as a mail client or a browser would
+        tokens += [word] if "/" in word or "\\" in word else re.split(r"[()\[\]'«»,;]+", word)
+    for token in tokens:
+        token = token.strip(".,;:!?*`'«»()[]").lower()
+        if not token or token == email:
             continue
         if re.search(rf"[^/\s]@{HOST}", token):
             bad.add(token)

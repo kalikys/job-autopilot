@@ -162,17 +162,33 @@ def needs_review(question, answer):
     """Free writing (a text area, more than a few words) or money: the person reads it before it goes out."""
     if not answer:
         return False
-    if SALARY_QUESTION.search(str(question.get("label") or "")):
+    if about_salary(question):
         return True
     return not question.get("options") and (question.get("type") == "textarea" or len(answer) > 60)
 
 
-SALARY_QUESTION = re.compile(r"salary|compensation|\bpay\b|\brate\b|зарплат|оклад|доход", re.I)
+SALARY_QUESTION = re.compile(
+    r"salar|compensation|remunerat|\bpay\b|\bpaid\b|\brates?\b|\bwages?\b|\bctc\b|\bincome\b|\bearn|\bgross\b|\bbudget\b"
+    r"|зарплат|заработн|оклад|доход|вознагражд|оплат|ставк|\bз/?п\b", re.I)
+
+
+def about_salary(question):
+    return bool(SALARY_QUESTION.search(json.dumps([question.get("label"), question.get("options")], ensure_ascii=False)))
 
 
 def answer_questions(vacancy, questions, applicant):
-    """Answers for an ATS form; empty string where no honest answer exists."""
-    if SALARY_QUESTION.search(json.dumps(questions, ensure_ascii=False)):
+    """Answers for an ATS form; empty string where no honest answer exists.
+
+    Salary questions go in a call of their own: the figure is never in the prompt for any other question.
+    """
+    money = [q for q in questions if about_salary(q)]
+    rest = [q for q in questions if not about_salary(q)]
+    return {**(_answer(vacancy, rest, applicant) if rest else {}),
+            **(_answer(vacancy, money, applicant, salary_too=True) if money else {})}
+
+
+def _answer(vacancy, questions, applicant, salary_too=False):
+    if salary_too:
         line = salary(vacancy)["salary"]
         applicant = {**applicant, "salary_expectation": line if SALARY_LINE.fullmatch(line) else ""}
     answers = _model("ANSWER", {"vacancy": _slim(vacancy), "applicant": applicant, "questions": questions})
@@ -182,7 +198,7 @@ def answer_questions(vacancy, questions, applicant):
         a = a if isinstance(a, str) else ", ".join(map(str, a)) if isinstance(a, list) else str(a)
         bad, _ = factcheck.check_letter(a)
         refused = bad or factcheck.foreign_links(a) or len(a) > 2000
-        if SALARY_QUESTION.search(str(q.get("label") or "")) and not q.get("options"):
+        if salary_too and not q.get("options"):
             refused = refused or not _numbers(a) <= _numbers(applicant.get("salary_expectation"))
         clean[str(q.get("id"))] = "" if refused else a.strip()
     return clean
