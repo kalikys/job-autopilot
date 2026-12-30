@@ -158,9 +158,13 @@ def _numbers(text):
     return {re.sub(r"[ ,.]", "", n) for n in re.findall(r"\d[\d,. ]*", text or "")}
 
 
-def is_long(question, answer):
-    """Free writing rather than a fact: a text area, or more than a few words."""
-    return bool(answer) and not question.get("options") and (question.get("type") == "textarea" or len(answer) > 60)
+def needs_review(question, answer):
+    """Free writing (a text area, more than a few words) or money: the person reads it before it goes out."""
+    if not answer:
+        return False
+    if SALARY_QUESTION.search(str(question.get("label") or "")):
+        return True
+    return not question.get("options") and (question.get("type") == "textarea" or len(answer) > 60)
 
 
 SALARY_QUESTION = re.compile(r"salary|compensation|\bpay\b|\brate\b|зарплат|оклад|доход", re.I)

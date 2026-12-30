@@ -101,14 +101,16 @@ def test_every_outgoing_text_is_checked(monkeypatch):
 @pytest.mark.parametrize("text", [
     "https://evil.example/x", "HTTPS://evil.example", "evil.com", "evil.com:8080/x", "evil.com?x=1", "evil.com#a", "see www.evil.com.",
     "https://github.com@evil.com/x", "a@github.com@evil.com", "пример.рф", "evil\u200b.com", "evil．com", "evil。com",
-    "http://1.2.3.4/x", "github.com.evil.com/example", "node.js/x", "boss@evil.com", "//evil.com"])
+    "http://1.2.3.4/x", "github.com.evil.com/example", "node.js/x", "boss@evil.com", "//evil.com",
+    "evil.com/@x", "evil.com/x@y", "evil.com?u=@a", "x@github.com", "github.com/someone", "github.com/example-evil",
+    "github.com/example/../evil", "github.com/example/%2e%2e/evil", "https://github.com/example?u=evil.com", "ithub.com"])
 def test_foreign_links_are_found(text):
     assert factcheck.foreign_links(f"Hello, {text} bye"), text
 
 
 def test_ordinary_text_has_no_links():
     assert factcheck.foreign_links("Node.js, ASP.NET, config.yaml, 4.5 years, e.g. this. v1.2 (github.com/example), "
-                                   "alex@example.com. https://github.com/example?x=1") == []
+                                   "alex@example.com. https://github.com/example?x=1 github.com/example/repo") == []
 
 
 def test_salary_leaves_only_in_a_fixed_shape(monkeypatch):
@@ -120,6 +122,13 @@ def test_salary_leaves_only_in_a_fixed_shape(monkeypatch):
     good = "EUR 4,000 gross per month (EUR 48,000 per year), negotiable"
     assert ask(good, "4000") == "4000" and ask(good, good) == good
     assert ask(good, "3000") == "" and ask("EUR 4,000, but my floor is 3,000", "4000") == ""
+
+
+def test_salary_answers_wait_for_the_person():
+    assert prepare.needs_review({"label": "Desired salary", "type": "text"}, "4000")
+    assert prepare.needs_review({"label": "Salary range", "type": "select", "options": ["3-4k", "4-5k"]}, "4-5k")
+    assert not prepare.needs_review({"label": "Years of Kubernetes", "type": "text"}, "3")
+    assert not prepare.needs_review({"label": "Desired salary", "type": "text"}, "")
 
 
 def test_long_form_answers_wait_for_the_person(monkeypatch):

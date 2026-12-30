@@ -67,33 +67,48 @@ def check_cv(texts):
 TECH_NAME = re.compile(r"\.(js|ts|jsx|tsx|json|ya?ml|toml)$|^asp\.net$")
 
 
-def own_domains():
-    """Hosts of the candidate's own links: the only links a letter may contain."""
+HOST = r"(?:[\w-]+\.)+[^\W\d_]{2,}"
+
+
+def own_links():
+    """[(host, path)] of the candidate's own links: the only links a letter may contain."""
     p = settings.person()
-    text = " ".join(str(p.get(k) or "") for k in ("signature", "website", "linkedin", "github"))
-    return {h.lower().removeprefix("www.") for h in re.findall(r"(?:https?://)?((?:[\w-]+\.)+[a-z]{2,})", text, re.I)}
+    text = " ".join(str(p.get(k) or "") for k in ("signature", "website", "linkedin", "github")).lower()
+    return [(host.removeprefix("www."), path.rstrip("/.,;:)"))
+            for host, path in re.findall(rf"(?<![\w@.-])({HOST})(/[^\s?#]*)?", text)]
+
+
+def _is_own(host, path):
+    """github.com/me is ours, github.com/someone is not; a site given without a path is ours as a whole."""
+    if ".." in path or "%" in path or "\\" in path:
+        return False
+    path = re.split(r"[?#]", path)[0]
+    return any(host.removeprefix("www.") == h and (not path.strip("/") or path == p or path.startswith(p + "/"))
+               for h, p in own_links())
 
 
 def foreign_links(text):
     """Links and e-mail addresses that are not the candidate's own: vacancy text could have planted them.
 
     Any dotted word that could be a host counts, with or without a scheme, path or port. Exceptions: the
-    candidate's own hosts and e-mail, names from the candidate's facts, and file-like names such as Node.js.
+    candidate's own links and e-mail, names from the candidate's facts, and file-like names such as Node.js.
     """
     text = unicodedata.normalize("NFKC", text or "").replace("\u3002", ".")
     text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # zero-width characters
-    own, email = own_domains(), str(settings.person().get("email") or "").lower()
+    email = str(settings.person().get("email") or "").lower()
+    named = set(re.findall(HOST, _facts().lower()))
     bad = set()
     for token in re.findall(r"[^\s<>()\[\]\"'«»,;]+", text):
         token = token.strip(".!?:*`").lower()
-        if "@" in token:
-            if token != email and re.search(r"@.*\w\.\w|://", token):
-                bad.add(token)
+        if token == email:
             continue
-        for host in re.findall(r"(?:[\w-]+\.)+[^\W\d_]{2,}|(?<=//)[^/?#]+", token):
-            path = token[token.index(host) + len(host):]
-            plain = not path and "://" not in token
-            if host.removeprefix("www.") in own or (plain and (TECH_NAME.search(host) or host in _facts().lower())):
+        if re.search(rf"[^/\s]@{HOST}", token):
+            bad.add(token)
+            continue
+        for match in re.finditer(rf"{HOST}|(?<=//)[^/?#]+", token):
+            host, path = match.group(0), token[match.end():]
+            plain = host == token
+            if _is_own(host, path) or (plain and (TECH_NAME.search(host) or host in named)):
                 continue
             bad.add(host)
     return sorted(bad)

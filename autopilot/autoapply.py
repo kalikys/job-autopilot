@@ -232,12 +232,12 @@ def try_ats(url, vacancy, prep, pdf, person):
 
     def answer_fn(questions):
         answers = prepare.answer_questions(vacancy, questions, person)
-        if limit("review_long_answers", True):
+        if limit("review_answers", True):
             drafts = [f"{q.get('label')}\n{answers[str(q['id'])]}" for q in questions
-                      if prepare.is_long(q, answers.get(str(q["id"])))]
+                      if prepare.needs_review(q, answers.get(str(q["id"])))]
             if drafts:  # ats.apply turns this into needs_manual, nothing is submitted
                 prep["form_drafts"] = "\n\n".join(drafts)
-                raise ValueError("в форме есть вопросы с развёрнутым ответом, проверь черновики")
+                raise ValueError("в форме есть вопросы о зарплате или с развёрнутым ответом, проверь черновики")
         return answers
 
     def code_fn(since_ts):
