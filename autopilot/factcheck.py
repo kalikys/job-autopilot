@@ -6,6 +6,7 @@ always a failure. In a letter it is allowed only inside an honest sentence ("no 
 "learning GCP in a lab"), which is how the gap is meant to be stated.
 """
 import re
+import unicodedata
 
 import settings
 
@@ -63,6 +64,9 @@ def check_cv(texts):
     return sorted({t for s in texts for t in unknown_terms(s, facts)})
 
 
+TECH_NAME = re.compile(r"\.(js|ts|jsx|tsx|json|ya?ml|toml)$|^asp\.net$")
+
+
 def own_domains():
     """Hosts of the candidate's own links: the only links a letter may contain."""
     p = settings.person()
@@ -71,14 +75,28 @@ def own_domains():
 
 
 def foreign_links(text):
-    """Links and e-mail addresses that are not the candidate's own: vacancy text could have planted them."""
+    """Links and e-mail addresses that are not the candidate's own: vacancy text could have planted them.
+
+    Any dotted word that could be a host counts, with or without a scheme, path or port. Exceptions: the
+    candidate's own hosts and e-mail, names from the candidate's facts, and file-like names such as Node.js.
+    """
+    text = unicodedata.normalize("NFKC", text or "").replace("\u3002", ".")
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # zero-width characters
     own, email = own_domains(), str(settings.person().get("email") or "").lower()
-    mails = re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)
-    rest = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", " ", text)
-    # with a scheme or www, or a bare domain followed by a path (a plain "Node.js" is not a link)
-    hosts = re.findall(r"(?:https?://|www\.)([^\s/]+)", rest, re.I) + re.findall(r"\b((?:[\w-]+\.)+[a-z]{2,})/\w", rest, re.I)
-    bad = {h for h in hosts if h.lower().removeprefix("www.").rstrip(".,;:)") not in own}
-    return sorted(bad | {m for m in mails if m.lower() != email})
+    bad = set()
+    for token in re.findall(r"[^\s<>()\[\]\"'«»,;]+", text):
+        token = token.strip(".!?:*`").lower()
+        if "@" in token:
+            if token != email and re.search(r"@.*\w\.\w|://", token):
+                bad.add(token)
+            continue
+        for host in re.findall(r"(?:[\w-]+\.)+[^\W\d_]{2,}|(?<=//)[^/?#]+", token):
+            path = token[token.index(host) + len(host):]
+            plain = not path and "://" not in token
+            if host.removeprefix("www.") in own or (plain and (TECH_NAME.search(host) or host in _facts().lower())):
+                continue
+            bad.add(host)
+    return sorted(bad)
 
 
 def check_letter(letter):

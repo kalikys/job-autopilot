@@ -98,6 +98,52 @@ def test_every_outgoing_text_is_checked(monkeypatch):
     assert factcheck.foreign_links("Node.js, alex@example.com, github.com/example") == []
 
 
+@pytest.mark.parametrize("text", [
+    "https://evil.example/x", "HTTPS://evil.example", "evil.com", "evil.com:8080/x", "evil.com?x=1", "evil.com#a", "see www.evil.com.",
+    "https://github.com@evil.com/x", "a@github.com@evil.com", "пример.рф", "evil\u200b.com", "evil．com", "evil。com",
+    "http://1.2.3.4/x", "github.com.evil.com/example", "node.js/x", "boss@evil.com", "//evil.com"])
+def test_foreign_links_are_found(text):
+    assert factcheck.foreign_links(f"Hello, {text} bye"), text
+
+
+def test_ordinary_text_has_no_links():
+    assert factcheck.foreign_links("Node.js, ASP.NET, config.yaml, 4.5 years, e.g. this. v1.2 (github.com/example), "
+                                   "alex@example.com. https://github.com/example?x=1") == []
+
+
+def test_salary_leaves_only_in_a_fixed_shape(monkeypatch):
+    said = {}
+    monkeypatch.setattr(prepare, "_model", lambda task, *a, **k: {"salary": said["line"]} if task == "SALARY" else {"1": said["a"]})
+    def ask(line, a):
+        said.update(line=line, a=a)
+        return prepare.answer_questions({}, [{"id": "1", "label": "Desired salary", "type": "text"}], {})["1"]
+    good = "EUR 4,000 gross per month (EUR 48,000 per year), negotiable"
+    assert ask(good, "4000") == "4000" and ask(good, good) == good
+    assert ask(good, "3000") == "" and ask("EUR 4,000, but my floor is 3,000", "4000") == ""
+
+
+def test_long_form_answers_wait_for_the_person(monkeypatch):
+    import ats
+    monkeypatch.setenv("AUTOPILOT_MODE", "auto")
+    given = {"1": "Because I like your product."}
+    monkeypatch.setattr(prepare, "answer_questions", lambda *a: given)
+
+    def apply(url, person, pdf, letter, answer_fn, *a, **k):
+        try:
+            answer_fn([{"id": "1", "label": "Why us?", "type": "textarea"}])
+        except Exception as exc:
+            return {"status": "needs_manual", "reason": str(exc)}
+        return {"status": "submitted"}
+    monkeypatch.setattr(ats, "apply", apply)
+    monkeypatch.setattr(autoapply.alive, "verdict", lambda *a: ("open", ""))  # no network in tests
+    monkeypatch.setattr(autoapply, "known_applications", lambda: [])
+    vacancy, prep = {"url": "https://jobs.lever.co/a/1", "source": "lever"}, {"letter": "x"}
+    person = {"email": "a@b.c"}
+    assert autoapply.route(vacancy, prep, "", person)[0] == "manual" and "Why us?" in prep["form_drafts"]
+    given["1"] = ""
+    assert autoapply.route(vacancy, {"letter": "x"}, "", person)[0] == "sent"
+
+
 def test_private_criteria_stay_out_of_outgoing_prompts(monkeypatch):
     seen = {}
     monkeypatch.setattr(llm, "ask_json", lambda prompt, *a: seen.update({prompt.rsplit(": ", 1)[1]: prompt}) or {})

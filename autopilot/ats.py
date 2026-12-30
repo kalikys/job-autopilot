@@ -683,7 +683,7 @@ def apply(url, applicant, cv_path, letter, answer_fn, dry=False, code_fn=None, l
                     given = answer_fn(public) or {}
                 except Exception as exc:
                     shot = _screenshot(page, host)
-                    return result("needs_manual", f"answer_fn failed: {type(exc).__name__}: {exc}"[:200])
+                    return result("needs_manual", f"ответы на вопросы формы: {exc}"[:200])
                 for q in to_ask:
                     value = given.get(q["id"])
                     ok = False

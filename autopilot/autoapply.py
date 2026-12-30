@@ -231,7 +231,15 @@ def try_ats(url, vacancy, prep, pdf, person):
         return {"status": "needs_manual", "reason": "в config/profile.toml не заполнены имя, почта или телефон"}
 
     def answer_fn(questions):
-        return prepare.answer_questions(vacancy, questions, person)
+        answers = prepare.answer_questions(vacancy, questions, person)
+        if limit("review_long_answers", True):
+            drafts = [f"{q.get('label')}\n{answers[str(q['id'])]}" for q in questions
+                      if prepare.is_long(q, answers.get(str(q["id"])))]
+            if drafts:  # ats.apply turns this into needs_manual, nothing is submitted
+                prep["form_drafts"] = "\n\n".join(drafts)
+                raise ValueError("в форме есть вопросы с развёрнутым ответом, проверь черновики")
+        return answers
+
     def code_fn(since_ts):
         return gmail.find_code(ats.detect(url) or "greenhouse", since_ts) if gmail.ready() else None
     return ats.apply(url, person, pdf, email_body(prep, vacancy), answer_fn, DRY, code_fn,
@@ -291,7 +299,7 @@ def route(vacancy, prep, pdf, person, ledger=None):
             return "sent", f"ats:{url.split('/')[2]}", url
         if res["status"] == "needs_manual" and DRY and res.get("reason") == "dry run":
             return "sent", f"ats:{url.split('/')[2]}", "dry run"
-        if not dest["emails"]:
+        if prep.get("form_drafts") or not dest["emails"]:
             return "manual", "ats", f"{url} · {res.get('reason')}"
     for to in dest["emails"][:1]:
         res = try_email(to, vacancy, prep, pdf)
@@ -401,6 +409,7 @@ def process_queue(ledger=None):
             rec.update({"letter": prep["letter"], "subject": prep.get("subject"), "answers": prep.get("answers"),
                         "cv": pdf, "letter_pdf": letter_pdf})
             status, channel, detail = route(vacancy, prep, pdf, person, ledger)
+            rec["answers"] = "\n\n".join(filter(None, [prep.get("answers"), prep.get("form_drafts")]))
         except urllib.error.HTTPError as exc:
             body = exc.read()[:400].decode(errors="replace")
             status, channel, detail = "failed", "hirify", f"HTTP {exc.code}: {body}"

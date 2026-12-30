@@ -149,13 +149,28 @@ def salary(vacancy):
             "salary_note": str(data.get("salary_note") or "").strip()[:300]}
 
 
+# The only shape in which a salary may leave for an employer; anything else the model says is dropped.
+SALARY_LINE = re.compile(r"[A-Z]{3} \d[\d,. ]*(?:[–-] ?\d[\d,. ]*)?(?: ?(?:gross|net))? per (?:month|year)"
+                         r"(?: \([A-Z]{3} \d[\d,. ]*(?:[–-] ?\d[\d,. ]*)?(?: ?(?:gross|net))? per (?:month|year)\))?(?:, negotiable)?\.?")
+
+
+def _numbers(text):
+    return {re.sub(r"[ ,.]", "", n) for n in re.findall(r"\d[\d,. ]*", text or "")}
+
+
+def is_long(question, answer):
+    """Free writing rather than a fact: a text area, or more than a few words."""
+    return bool(answer) and not question.get("options") and (question.get("type") == "textarea" or len(answer) > 60)
+
+
 SALARY_QUESTION = re.compile(r"salary|compensation|\bpay\b|\brate\b|зарплат|оклад|доход", re.I)
 
 
 def answer_questions(vacancy, questions, applicant):
     """Answers for an ATS form; empty string where no honest answer exists."""
     if SALARY_QUESTION.search(json.dumps(questions, ensure_ascii=False)):
-        applicant = {**applicant, "salary_expectation": salary(vacancy)["salary"]}
+        line = salary(vacancy)["salary"]
+        applicant = {**applicant, "salary_expectation": line if SALARY_LINE.fullmatch(line) else ""}
     answers = _model("ANSWER", {"vacancy": _slim(vacancy), "applicant": applicant, "questions": questions})
     clean = {}
     for q in questions:
@@ -163,6 +178,8 @@ def answer_questions(vacancy, questions, applicant):
         a = a if isinstance(a, str) else ", ".join(map(str, a)) if isinstance(a, list) else str(a)
         bad, _ = factcheck.check_letter(a)
         refused = bad or factcheck.foreign_links(a) or len(a) > 2000
+        if SALARY_QUESTION.search(str(q.get("label") or "")) and not q.get("options"):
+            refused = refused or not _numbers(a) <= _numbers(applicant.get("salary_expectation"))
         clean[str(q.get("id"))] = "" if refused else a.strip()
     return clean
 
