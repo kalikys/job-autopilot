@@ -1,0 +1,103 @@
+{
+  "roles": {
+    "devops": "DevOps Engineer",
+    "sre": "Site Reliability Engineer",
+    "platform": "Platform Engineer"
+  },
+  "locations": {
+    "remote": "Belgrade, Serbia · remote",
+    "relocation": "Belgrade, Serbia · open to relocation"
+  },
+  "variants": {
+    "en": {
+      "when": "для всех вакансий, кроме русскоязычных",
+      "lang": "en",
+      "role": "DevOps Engineer",
+      "location": "Belgrade, Serbia · remote",
+      "headings": {
+        "summary": "Summary", "key_skills": "Key skills", "experience": "Experience", "stack": "Stack",
+        "education": "Education", "skills": "Skills", "projects": "Projects", "languages": "Languages"
+      },
+      "summary": [
+        "DevOps engineer with 5 years of experience in banking and logistics. I move services to Kubernetes, build CI/CD in GitLab and set up monitoring that people read."
+      ],
+      "jobs": [
+        {
+          "role": "DevOps Engineer", "company": "Contoso Bank", "period": "Mar 2023 – present", "intro": "",
+          "points": [
+            "Moved 14 services to Kubernetes with Helm charts.",
+            "Took releases from once in two weeks to several a day with GitLab CI and ArgoCD.",
+            "Built monitoring from scratch on Prometheus and Grafana.",
+            "Wrote 20 Ansible roles: a new server is ready in 15 minutes instead of half a day."
+          ],
+          "stack": "Kubernetes, Helm, GitLab CI, ArgoCD, Ansible, Prometheus, Grafana, Loki"
+        },
+        {
+          "role": "System Administrator, then DevOps Engineer", "company": "Fabrikam Logistics", "period": "Jun 2021 – Feb 2023", "intro": "",
+          "points": [
+            "Ran 60 Linux servers in two data centers.",
+            "Set up PostgreSQL backups with regular restore checks.",
+            "Containerized 9 services with Docker.",
+            "Cut Jenkins builds from 40 to 12 minutes."
+          ],
+          "stack": "Linux, Docker, Jenkins, PostgreSQL, Nginx, RabbitMQ, Bash"
+        }
+      ],
+      "projects": ["Reminder service in Python on AWS (EC2, S3, RDS), infrastructure in Terraform, 300 users."],
+      "education": [{ "degree": "Bachelor's degree, Computer Science", "note": "2021", "points": [] }],
+      "skills": {
+        "Platform": "Kubernetes, Helm, Docker, Linux",
+        "CI/CD": "GitLab CI, ArgoCD, Jenkins",
+        "IaC": "Terraform, Ansible, Bash, Python",
+        "Observability": "Prometheus, Grafana, Loki",
+        "Data": "PostgreSQL, RabbitMQ, Redis"
+      },
+      "languages": "English B2, Russian native, Serbian B1"
+    },
+    "ru": {
+      "when": "для вакансий на русском языке",
+      "lang": "ru",
+      "role": "DevOps-инженер",
+      "location": "Белград, Сербия · удалённо",
+      "headings": {
+        "summary": "О себе", "key_skills": "Ключевые навыки", "experience": "Опыт", "stack": "Стек",
+        "education": "Образование", "skills": "Навыки", "projects": "Проекты", "languages": "Языки"
+      },
+      "summary": [
+        "DevOps-инженер, 5 лет опыта в банке и логистике. Перевожу сервисы в Kubernetes, строю CI/CD в GitLab и мониторинг, в который действительно смотрят."
+      ],
+      "jobs": [
+        {
+          "role": "DevOps-инженер", "company": "Contoso Bank", "period": "03.2023 – сейчас", "intro": "",
+          "points": [
+            "Перевёл 14 сервисов в Kubernetes на Helm-чартах.",
+            "Релизы: с одного раза в две недели до нескольких в день (GitLab CI, ArgoCD).",
+            "Построил мониторинг с нуля на Prometheus и Grafana.",
+            "Написал 20 Ansible-ролей: новый сервер готов за 15 минут вместо половины дня."
+          ],
+          "stack": "Kubernetes, Helm, GitLab CI, ArgoCD, Ansible, Prometheus, Grafana, Loki"
+        },
+        {
+          "role": "Системный администратор, затем DevOps-инженер", "company": "Fabrikam Logistics", "period": "06.2021 – 02.2023", "intro": "",
+          "points": [
+            "Вёл 60 Linux-серверов в двух дата-центрах.",
+            "Настроил резервное копирование PostgreSQL с регулярной проверкой восстановления.",
+            "Контейнеризировал 9 сервисов в Docker.",
+            "Сократил сборки в Jenkins с 40 до 12 минут."
+          ],
+          "stack": "Linux, Docker, Jenkins, PostgreSQL, Nginx, RabbitMQ, Bash"
+        }
+      ],
+      "projects": ["Сервис напоминаний на Python в AWS (EC2, S3, RDS), инфраструктура в Terraform, 300 пользователей."],
+      "education": [{ "degree": "Бакалавр, информатика", "note": "2021", "points": [] }],
+      "skills": {
+        "Платформа": "Kubernetes, Helm, Docker, Linux",
+        "CI/CD": "GitLab CI, ArgoCD, Jenkins",
+        "IaC": "Terraform, Ansible, Bash, Python",
+        "Мониторинг": "Prometheus, Grafana, Loki",
+        "Данные": "PostgreSQL, RabbitMQ, Redis"
+      },
+      "languages": "Английский B2, русский родной, сербский B1"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+services:
+  dashboard:
+    build: { context: ., dockerfile: dashboard/Dockerfile }
+    user: "${PUID:-1000}:${PGID:-1000}"
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Belgrade}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
+    volumes:
+      - ./config:/app/config
+      - ./data/dashboard:/app/data/dashboard
+    ports:
+      - "${DASHBOARD_BIND:-127.0.0.1}:8790:8790"
+
+  autopilot:
+    build: { context: ., dockerfile: autopilot/Dockerfile }
+    user: "${PUID:-1000}:${PGID:-1000}"
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Europe/Belgrade}
+      DASHBOARD_URL: http://dashboard:8790
+    volumes:
+      - ./config:/app/config:ro
+      - ./data/autopilot:/app/data/autopilot
+      - ./data/ai-login:/home/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # локальная модель (Ollama) на этой же машине
+    depends_on:
+      dashboard: { condition: service_healthy }

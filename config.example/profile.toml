@@ -1,0 +1,88 @@
+# Кто ты и что ищешь. Файл читается заново при каждом запуске, перезапускать ничего не нужно.
+# Списки titles, home, wanted и т.п. понимают регулярные выражения; обычные слова работают как есть.
+
+[person]                          # эти поля уходят в анкеты работодателей, в шапку CV и в подпись
+first_name = "Alex"
+last_name = "Ivanov"
+full_name = "Alex Ivanov"
+first_name_ru = "Алексей"
+full_name_ru = "Алексей Иванов"
+email = "alex@example.com"
+phone = "+381600000000"           # без телефона анкеты ATS не отправляются
+city = "Belgrade"
+country = "Serbia"                # по-английски, как в списках стран на сайтах
+location = "Belgrade, Serbia"
+location_ru = "Белград, Сербия"
+timezone = "UTC+1"
+linkedin = "https://www.linkedin.com/in/example/"
+github = "https://github.com/example"
+website = ""
+telegram = "@example"
+signature = "github.com/example"  # последняя строка каждого письма
+citizenship = "Serbia"
+work_authorization = "Lives in Belgrade, Serbia; works as a contractor through a local company. No EU work permit yet."
+requires_sponsorship = "Yes, for any on-site role outside Serbia"
+willing_to_relocate = "Yes"
+notice_period = "2 weeks"
+start_date = "In 2 weeks"
+english_level = "B2 (Upper-Intermediate)"
+other_languages = "Russian (native), Serbian (B1)"
+years_of_experience = "5"
+education = "Bachelor's degree, Computer Science"
+how_did_you_hear = "Job board"
+eeo = "Decline to self-identify"
+
+[limits]
+threshold = 3                     # с какой оценки (1-5) готовить отклик
+per_day = 25                      # сколько откликов готовить за день
+per_run = 8                       # и за один запуск
+week_target = [5, 10]             # норма откликов в неделю для отчёта
+hands_off = []                    # компании, куда пишешь только сам: ["Acme", "Globex"]
+
+[search]
+queries = ["devops", "sre", "platform engineer", "kubernetes"]
+titles = ['devops', '\bsre\b', 'site reliability', 'platform engineer', 'infrastructure', 'kubernetes', 'cloud engineer', 'девопс', 'инфраструктур', 'системн\w+ администратор']
+skip_titles = ['devsecops', 'security', 'intern', 'junior', 'стаж[её]р', 'джун', '\blead\b', 'тимлид', 'manager', 'менеджер', 'product owner', 'director', '\bhead\b', 'руководител', 'sales', 'data platform']
+skip_companies = []               # не показывать вообще
+min_rub = 0                       # зарплата в рублях ниже этой суммы в месяц не подходит; 0 = не проверять
+
+[places]
+country_code = "RS"               # двухбуквенный код страны, где ты живёшь
+home = ['serbia', 'сербия', 'belgrade', 'белград', 'novi sad', 'нови[- ]сад']
+remote_regions = ['europe', 'европ', '\bemea\b', '\beu\b', '\bcet\b', 'balkan']   # удалёнка «только из ...», которая тебе подходит
+wanted = ['germany', 'германи', 'berlin', 'берлин', 'munich', 'мюнхен', 'netherlands', 'нидерланд', 'amsterdam', 'амстердам', 'poland', 'польш', 'warsaw', 'варшав', 'spain', 'испани', 'cyprus', 'кипр']  # куда готов переехать
+unwanted = ['india', 'инди[яиюей]', 'singapore', 'brazil', 'mexico', 'philippines', 'australia', 'uae', 'dubai', 'дубай', 'china', 'japan']
+
+[places.priority]                 # переезд сюда поднимает оценку на балл: "Название" = 'шаблон'
+"Германия" = 'germany|германи|berlin|берлин|munich|мюнхен'
+
+[sources]                         # бесплатные доски; пустое значение выключает доску
+disabled = []                     # например ["habr", "arbeitnow"]
+weworkremotely_category = "remote-devops-sysadmin-jobs"
+remotive_category = "devops"
+remoteok_tag = "devops"
+jobicy_tags = ["devops", "sre", "kubernetes", "sysadmin"]
+workingnomads_categories = ["administration", "development", "system administration", "devops", "sysadmin"]
+fourdayweek_category = "devops"
+getmatch_specializations = ["dev_ops", "sre", "system_administrator"]
+
+[hirify]                          # работает только с HIRIFY_API_KEY в .env
+relocation_searches = ["relocation"]   # поиски, где переезд уже подразумевается
+
+[hirify.common]                   # фильтры для всех поисков
+specializations = "devops,system_engineering"
+excluded_grade = "trainee,junior"
+period = "three_days"
+
+[[hirify.searches]]
+name = "remote"
+excluded_work_format = "onsite,hybrid"
+my_location = "serbia"
+worldwide_remote = "true"
+
+[[hirify.searches]]
+name = "relocation"
+relocation = "germany,netherlands,poland,spain,cyprus"
+
+[factcheck]
+extra_terms = []                  # термины твоей профессии, которые модель не должна приписать тебе, если их нет в фактах

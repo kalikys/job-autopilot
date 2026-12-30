@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Scores vacancies and prepares an application (letter, CV choices, answers) with the model (llm.py).
+
+The model has no tools: vacancy text is untrusted, so it can only return JSON. Every letter and CV
+goes through factcheck.py; one retry with the violations named, then the vacancy is marked as failed.
+"""
+import json
+import re
+import sys
+
+import cvgen
+import factcheck
+import llm
+import settings
+
+DESC_LIMIT = 6000
+FIELDS = ("id", "source", "search", "title", "company", "url", "grades", "work_format", "regions", "cities", "salary",
+          "english_level", "employee_type", "application_instructions", "country", "description")
+
+
+def _model(task, payload, timeout=600):
+    """One system prompt for every mode: the facts, the user's criteria, the task, the letter style."""
+    prompt = "\n\n".join([settings.read("candidate.md"), settings.read("criteria.md"), settings.prompt("prepare"),
+                          settings.prompt("letter_style"), f"# Режим: {task}"])
+    return llm.ask_json(prompt, payload, timeout)
+
+
+def _slim(v):
+    s = {k: v.get(k) for k in FIELDS if v.get(k)}
+    s["description"] = (s.get("description") or "")[:DESC_LIMIT]
+    return s
+
+
+def score(vacancies, chunk=8):
+    """Returns {id: {"score", "reason", "lang", "track"}}; a failed chunk is left out and retried next run."""
+    result = {}
+    for i in range(0, len(vacancies), chunk):
+        part = [_slim(v) for v in vacancies[i:i + chunk]]
+        try:
+            for item in _model("SCORE", part):
+                result[str(item.get("id"))] = item
+        except llm.Unavailable as exc:
+            print(f"model unavailable, scoring stopped: {exc}", file=sys.stderr)
+            break
+        except Exception as exc:  # noqa: BLE001
+            print(f"score chunk {i} failed: {exc}", file=sys.stderr)
+    return result
+
+
+def cv_structure():
+    """What the model may choose from: indexed bullet points per job and the allowed keys."""
+    jobs = {}
+    base = settings.cv()
+    for name, d in base["variants"].items():
+        jobs[name] = {str(i): {"role": j["role"], "company": j["company"],
+                               "points": {str(k): p for k, p in enumerate(j["points"])}}
+                      for i, j in enumerate(d["jobs"])}
+    return {"VARIANTS": {name: d.get("when", "") for name, d in base["variants"].items()},
+            "ROLES": base["roles"], "LOCATIONS": base["locations"], "jobs_by_variant": jobs}
+
+
+def prepare(vacancy):
+    """Letter, subject, CV choices and answers for one vacancy, checked against the facts."""
+    payload = {"vacancy": _slim(vacancy), "cv": cv_structure()}
+    problems = None
+    for _ in range(2):
+        if problems:
+            payload["fix"] = ("Прошлый ответ отклонён проверкой: " + problems +
+                              ". Убери эти термины или сформулируй пробел честно.")
+        data = _model("PREPARE", payload)
+        letter = (data.get("letter") or "").strip()
+        _, cv_bad = cvgen.tailor(data.get("cv") or {})
+        letter_bad, style = factcheck.check_letter(letter)
+        if letter_bad or cv_bad or style or not 300 <= len(letter) <= 1600:
+            problems = "; ".join(filter(None, [
+                letter_bad and "письмо: " + ", ".join(letter_bad), cv_bad and "CV: " + ", ".join(cv_bad),
+                style and "стиль: " + ", ".join(style),
+                not 300 <= len(letter) <= 1600 and f"длина письма {len(letter)} символов"]))
+            continue
+        data["letter"] = letter
+        return data
+    raise ValueError("не прошло проверку фактов: " + problems)
+
+
+def tg_intro(vacancy, handle):
+    """Short first message to a recruiter on Telegram, {"ru": ..., "en": ...}, checked against the facts."""
+    payload = {"vacancy": _slim(vacancy), "recruiter_telegram": handle}
+    problems = None
+    for _ in range(2):
+        if problems:
+            payload["fix"] = "Прошлый ответ отклонён проверкой: " + problems
+        data = _model("TGINTRO", payload)
+        out, bad = {}, []
+        for lang in ("ru", "en"):
+            text = (data.get(lang) or "").strip()
+            terms, style = factcheck.check_letter(text)
+            if terms or style or not 120 <= len(text) <= 900:
+                bad.append(f"{lang}: " + ", ".join(terms + style or [f"длина {len(text)}"]))
+            out[lang] = text
+        if not bad:
+            return out
+        problems = "; ".join(bad)
+    raise ValueError("приветствие не прошло проверку: " + problems)
+
+
+def letter_lang(letter):
+    cyr = len(re.findall(r"[А-Яа-яЁё]", letter or ""))
+    return "ru" if cyr > len(letter or "") * 0.3 else "en"
+
+
+def letter_versions(vacancy, letter):
+    """The letter in Russian and English, {"ru": ..., "en": ...}; the missing one is rewritten from the same facts."""
+    have = letter_lang(letter)
+    need = [l for l in ("ru", "en") if l != have]
+    out = {have: letter}
+    payload = {"vacancy": _slim(vacancy), "letter": letter, "langs": need}
+    problems = None
+    for _ in range(2):
+        if problems:
+            payload["fix"] = "Прошлый ответ отклонён проверкой: " + problems
+        data = _model("TRANSLATE", payload)
+        bad = []
+        for lang in need:
+            text = (data.get(lang) or "").strip()
+            terms, style = factcheck.check_letter(text)
+            if terms or style or not 300 <= len(text) <= 1800 or letter_lang(text) != lang:
+                bad.append(f"{lang}: " + ", ".join(terms + style or [f"длина {len(text)} или не тот язык"]))
+            out[lang] = text
+        if not bad:
+            return out
+        problems = "; ".join(bad)
+    raise ValueError("перевод письма не прошёл проверку: " + problems)
+
+
+def salary(vacancy):
+    """Salary to name in a form for this vacancy: {"salary": "USD 5,000 per month (...)", "salary_note": "почему"}."""
+    data = _model("SALARY", {"vacancy": _slim(vacancy)}, timeout=300)
+    return {"salary": str(data.get("salary") or "").strip()[:200],
+            "salary_note": str(data.get("salary_note") or "").strip()[:300]}
+
+
+def answer_questions(vacancy, questions, applicant):
+    """Answers for an ATS form; empty string where no honest answer exists."""
+    answers = _model("ANSWER", {"vacancy": _slim(vacancy), "applicant": applicant, "questions": questions})
+    clean = {}
+    for q in questions:
+        a = answers.get(str(q.get("id")), "")
+        a = a if isinstance(a, str) else ", ".join(map(str, a)) if isinstance(a, list) else str(a)
+        bad, _ = factcheck.check_letter(a)
+        clean[str(q.get("id"))] = "" if bad else a.strip()
+    return clean
+
+
+if __name__ == "__main__":
+    vac = json.load(open(sys.argv[2]))
+    if sys.argv[1] == "tg":
+        print(json.dumps(tg_intro(vac, sys.argv[3]), ensure_ascii=False, indent=1))
+    elif sys.argv[1] == "score":
+        print(json.dumps(score([vac]), ensure_ascii=False, indent=1))
+    else:
+        print(json.dumps(prepare(vac), ensure_ascii=False, indent=1))

@@ -1,0 +1,14 @@
+.env
+config/*
+!config/.gitkeep
+data/autopilot/*
+data/dashboard/*
+data/ai-login/*
+!data/**/.gitkeep
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+*.tsbuildinfo
+.DS_Store
